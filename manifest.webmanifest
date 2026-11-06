@@ -1,0 +1,10 @@
+{
+  "name": "Mini Mart Mayhem",
+  "short_name": "Mini Mart",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#9fd8f5",
+  "theme_color": "#e8483b",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
