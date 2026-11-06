@@ -44,6 +44,9 @@ export function grabTarget(state, p) {
     return { a: 'drop', label: 'Drop ' + itemLabel(h) };
   }
   const r = reach(p);
+  // the register's cash takes priority over junk lying next to it
+  const regSt = state.reg > 0 && can(state, p, 'manager') && nearStation(p, s => s.type === 'register', 0.6);
+  if (regSt) return { a: 'cash', label: 'Collect $' + state.reg, x: regSt.cx, z: regSt.cz };
   let best = null, bd = 0.95;
   for (const it of state.items) {
     const d = Math.min(Math.hypot(it.x - r.x, it.z - r.z), Math.hypot(it.x - p.x, it.z - p.z) + 0.2);

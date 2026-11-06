@@ -213,7 +213,7 @@ export class Game {
     this.ev({ e: 'coin', x: QUEUE[0][0], z: QUEUE[0][1], v: amount + tip });
     s.q = s.q.filter(id => id !== c.id);
     c.mood = 'happy'; c.scan = 0;
-    if (Math.random() < 0.2) this.dropTrash(c.x - 0.5, c.z + (Math.random() - 0.5));
+    if (Math.random() < 0.2) this.dropTrash(c.x - 1.3, c.z + 0.6 + Math.random());
     this.walkTo(c, DOOR.x, DOOR.z, 'exit');
   }
 
