@@ -1,6 +1,7 @@
 // Three.js renderer: builds the cartoon mini mart and draws the game state.
 import * as THREE from 'three';
-import { ITEMS, STATIONS, WALLS, DOOR, SLOT_COLORS, CFG } from './world.js';
+import { ITEMS, STATIONS, OBSTACLES, WALLS, DOOR, SLOT_COLORS, CFG } from './world.js';
+import { LEVELS, THEMES } from './levels.js';
 
 // ---------------------------------------------------------------- materials & helpers
 const gradientMap = (() => {
@@ -148,6 +149,15 @@ function makeCharacter(o) {
     inner.add(box(0.06, 0.4, 0.04, 0xf1f3f5, 0.12, 0.62, 0.29, false));
   }
   if (o.bag) inner.add(box(0.12, 0.42, 0.24, 0x5d4037, 0.31, 0.62, -0.05));
+  if (o.crown) {
+    inner.add(mesh(G('crown', () => new THREE.CylinderGeometry(0.17, 0.2, 0.16, 6, 1, true)), M(0xffd700), 0, 1.47, 0));
+    for (let i = 0; i < 3; i++) inner.add(mesh(G('gem', () => new THREE.SphereGeometry(0.035, 6, 6)), M(0xe84393), Math.sin(i * 2.1) * 0.18, 1.52, Math.cos(i * 2.1) * 0.18, false));
+  }
+  if (o.mask) {
+    inner.add(box(0.5, 0.11, 0.2, 0x111111, 0, 1.2, 0.17, false));
+    const eyeW = G('eyeW', () => new THREE.SphereGeometry(0.035, 8, 8));
+    inner.add(mesh(eyeW, M(0xffffff), -0.1, 1.2, 0.28, false), mesh(eyeW, M(0xffffff), 0.1, 1.2, 0.28, false));
+  }
   const hold = new THREE.Group(); hold.position.set(0, 0.72, 0.46); inner.add(hold);
   root.userData = { body, inner, handL, handR, head, hold, holdKey: '', t: Math.random() * 10 };
   return root;
@@ -212,6 +222,8 @@ export class Renderer3D {
     this.players = new Map(); this.customers = new Map(); this.items = new Map(); this.spills = new Map();
     this.floaters = [];
     this.time = 0;
+    this.follow = false; this.zoom = 1.55;
+    this.camTarget = new THREE.Vector3(0, 0, 0.45); this.camDist = 0;
     this.buildWorld();
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -222,21 +234,43 @@ export class Renderer3D {
     this.renderer.setSize(w, h, false);
     const cam = this.camera;
     cam.aspect = w / h;
-    const pitch = THREE.MathUtils.degToRad(58);
-    const vfov = THREE.MathUtils.degToRad(cam.fov);
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * cam.aspect);
+    this.pitch = THREE.MathUtils.degToRad(58);
+    this.vfov = THREE.MathUtils.degToRad(cam.fov);
+    this.hfov = 2 * Math.atan(Math.tan(this.vfov / 2) * cam.aspect);
     const needW = 20.8, needH = 15.0;
-    const dist = Math.max((needW / 2) / Math.tan(hfov / 2), (needH / 2) / Math.tan(vfov / 2));
-    const target = new THREE.Vector3(0, 0, 0.45);
-    cam.position.set(0, Math.sin(pitch) * dist, target.z + Math.cos(pitch) * dist);
-    cam.lookAt(target);
+    this.fullDist = Math.max((needW / 2) / Math.tan(this.hfov / 2), (needH / 2) / Math.tan(this.vfov / 2));
     cam.updateProjectionMatrix();
+    this.updateCamera(1, this.focus, true);
+  }
+
+  // Full-store view, or (on phones) a closer camera that follows your character.
+  updateCamera(dt, focus, snap = false) {
+    this.focus = focus;
+    const k = snap ? 1 : 1 - Math.exp(-dt * 5);
+    const follow = this.follow && focus;
+    const dist = follow ? this.fullDist / this.zoom : this.fullDist;
+    this.camDist = this.camDist ? this.camDist + (dist - this.camDist) * k : dist;
+    let tx = 0, tz = 0.45;
+    if (follow) {
+      const halfW = Math.tan(this.hfov / 2) * this.camDist;
+      const halfD = Math.tan(this.vfov / 2) * this.camDist / Math.sin(this.pitch);
+      const maxX = Math.max(0, 10.7 - halfW);
+      tx = Math.max(-maxX, Math.min(maxX, focus.x));
+      tz = halfD < 7.7 ? Math.max(-7.4 + halfD, Math.min(7.9 - halfD, focus.z + 0.4)) : 0.45;
+    }
+    this.camTarget.x += (tx - this.camTarget.x) * k;
+    this.camTarget.z += (tz - this.camTarget.z) * k;
+    const cam = this.camera, t = this.camTarget;
+    cam.position.set(t.x, Math.sin(this.pitch) * this.camDist, t.z + Math.cos(this.pitch) * this.camDist);
+    cam.lookAt(t);
   }
 
   buildWorld() {
     const S = this.scene;
-    S.add(new THREE.HemisphereLight(0xffffff, 0x8a9bb0, 1.1));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a9bb0, 1.1);
+    S.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.sun = sun;
     sun.position.set(6, 18, 9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -245,7 +279,18 @@ export class Renderer3D {
     S.add(sun);
 
     // outside ground + sidewalk
-    const grass = mesh(new THREE.PlaneGeometry(80, 80), M(0x86cf6a), 0, -0.03, 0, false);
+    const grass = mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshToonMaterial({ color: 0x86cf6a, gradientMap }), 0, -0.03, 0, false);
+    this.grass = grass;
+    // ceiling lamps (switched on for night levels)
+    this.lamps = [[-2, -3], [4, -3], [-2, 3], [4, 3], [-7.5, -3.5], [-7.5, 3.5]].map(([x, z]) => {
+      const l = new THREE.PointLight(0xffe2b0, 0, 9, 1.4); l.position.set(x, 3.2, z); S.add(l); return l;
+    });
+    // rain
+    const N = 700, pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 40; pos[i * 3 + 1] = Math.random() * 14; pos[i * 3 + 2] = (Math.random() - 0.5) * 34; }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.rain = new THREE.Points(rg, new THREE.PointsMaterial({ color: 0xcfe3ff, size: 0.13, transparent: true, opacity: 0.7, depthWrite: false }));
+    this.rain.visible = false; S.add(this.rain);
     grass.rotation.x = -Math.PI / 2; S.add(grass);
     const walk = mesh(new THREE.PlaneGeometry(26, 3.2), M(0xd5d8dc), 0, -0.02, 8.9, false);
     walk.rotation.x = -Math.PI / 2; S.add(walk);
@@ -316,8 +361,8 @@ export class Renderer3D {
       S.add(mesh(G('crown', () => new THREE.IcosahedronGeometry(0.9, 1)), M(0x3fae5a), x, 1.4, z));
     }
 
-    this.stationObjs = {};
-    for (const s of STATIONS) this.buildStation(s);
+    this.layoutGroup = new THREE.Group(); S.add(this.layoutGroup);
+    this.buildLayout();
 
     // decor: plants
     for (const [x, z] of [[-9.4, 4.0], [-4.3, 6.4], [9.4, 6.4]]) {
@@ -330,8 +375,52 @@ export class Renderer3D {
     this.marker.visible = false; S.add(this.marker);
   }
 
+  buildLayout() {
+    const g = this.layoutGroup;
+    while (g.children.length) g.remove(g.children[0]);
+    this.stationObjs = {};
+    for (const s of STATIONS) this.buildStation(s);
+    for (const ob of OBSTACLES) this.buildObstacle(ob);
+  }
+
+  buildObstacle(o) {
+    const S = this.layoutGroup;
+    if (o.type === 'pillar') {
+      S.add(box(o.w, 2.4, o.d, 0xfff3dc, o.cx, 1.2, o.cz));
+      S.add(box(o.w + 0.06, 0.2, o.d + 0.06, 0xe0b97f, o.cx, 0.1, o.cz));
+    } else if (o.type === 'promo') {
+      S.add(box(o.w, 0.6, o.d, 0xff7675, o.cx, 0.3, o.cz));
+      S.add(box(o.w + 0.06, 0.06, o.d + 0.06, 0xfdcb6e, o.cx, 0.62, o.cz));
+      const n = Math.max(2, Math.floor(o.w / 0.45));
+      for (let i = 0; i < n; i++) {
+        const b = box(0.3, 0.3, 0.3, [0x74b9ff, 0xa29bfe, 0x55efc4, 0xffeaa7][i % 4], o.cx - o.w / 2 + 0.3 + i * (o.w - 0.6) / (n - 1), 0.8, o.cz);
+        b.rotation.y = i * 0.7; S.add(b);
+      }
+      const sg = sprite(labelTex('SALE!', { bg: 'rgba(232,72,59,0.95)', size: 40 }), 1, 0.4, false); sg.position.set(o.cx, 1.35, o.cz); S.add(sg);
+    } else if (o.type === 'table') {
+      S.add(mesh(G('rtable', () => new THREE.CylinderGeometry(0.8, 0.8, 0.1, 20)), M(0xa0522d), o.cx, 0.75, o.cz));
+      S.add(mesh(G('rleg', () => new THREE.CylinderGeometry(0.12, 0.2, 0.75, 10)), M(0x6d3a1d), o.cx, 0.37, o.cz));
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2;
+        const pm = productMesh(i % 4); pm.scale.setScalar(1.5);
+        pm.position.set(o.cx + Math.cos(a) * 0.45, 0.8 + pm.position.y * 1.5, o.cz + Math.sin(a) * 0.45); S.add(pm);
+      }
+    }
+  }
+
+  setLevel(lvl) {
+    this.buildLayout();
+    const th = THEMES[(LEVELS[lvl] || LEVELS[0]).theme] || THEMES.day;
+    this.scene.background = new THREE.Color(th.sky);
+    this.grass.material.color.setHex(th.grass);
+    this.hemi.intensity = th.hemi;
+    this.sun.intensity = th.sun; this.sun.color.setHex(th.sunColor);
+    for (const l of this.lamps) l.intensity = th.lamps ? 5 : 0;
+    this.rain.visible = !!th.rain;
+  }
+
   buildStation(s) {
-    const S = this.scene, o = {};
+    const S = this.layoutGroup, o = {};
     if (s.type === 'pile') {
       S.add(box(s.w, 0.1, s.d, 0x9c6b3e, s.cx, 0.05, s.cz));
       o.crates = [];
@@ -432,8 +521,9 @@ export class Renderer3D {
         o.products.forEach((p, i) => (p.visible = i < n));
         setSpriteTex(o.label, labelTex(`${ITEMS[s.item].emoji} ${n}/${CFG.shelfMax}`, { bg: n === 0 ? 'rgba(214,48,49,0.92)' : n <= 2 ? 'rgba(240,140,0,0.92)' : 'rgba(20,24,40,0.7)' }));
       } else if (s.type === 'register') {
-        const r = view ? view.reg : 0, full = r >= CFG.regCap;
-        setSpriteTex(o.label, labelTex(`💵 $${r}/${CFG.regCap}`, { bg: full ? (Math.sin(this.time * 10) > 0 ? 'rgba(214,48,49,0.95)' : 'rgba(120,20,20,0.95)') : 'rgba(20,24,40,0.78)', size: 38 }));
+        const cap = view ? view.regCap : CFG.regCap;
+        const r = view ? view.reg : 0, full = r >= cap;
+        setSpriteTex(o.label, labelTex(`💵 $${r}/${cap}`, { bg: full ? (Math.sin(this.time * 10) > 0 ? 'rgba(214,48,49,0.95)' : 'rgba(120,20,20,0.95)') : 'rgba(20,24,40,0.78)', size: 38 }));
       }
     }
     if (!view) return;
@@ -451,6 +541,8 @@ export class Renderer3D {
         lbl.position.y = 1.95; e.add(lbl);
         const bar = makeBar(); bar.position.y = 1.65; e.add(bar);
         e.userData.bar = bar; e.userData.role = p.role;
+        const pb = sprite(bubbleTex('🙋', '#fff3bf'), 1.0, 1.1); pb.position.y = 2.75; pb.visible = false; e.add(pb);
+        e.userData.pingB = pb;
         e.position.set(p.x, 0, p.z);
         this.scene.add(e); this.players.set(p.id, e);
       }
@@ -464,6 +556,8 @@ export class Renderer3D {
       this.animChar(e, dt, moving, p.using && p.act > 0, slipping);
       this.setHold(e, p.hold);
       setBar(ud.bar, p.act, 0x4cd964);
+      ud.pingB.visible = !!p.ping;
+      if (p.ping) { setSpriteTex(ud.pingB, bubbleTex(PING_EMOJI[p.ping] || '❗', '#fff3bf')); ud.pingB.position.y = 2.75 + Math.abs(Math.sin(this.time * 7)) * 0.2; }
     }
     for (const [id, e] of this.players) if (!seen.has(id)) { this.scene.remove(e); this.players.delete(id); }
 
@@ -474,7 +568,14 @@ export class Renderer3D {
       let e = this.customers.get(c.id);
       if (!e) {
         const L = c.look;
-        e = makeCharacter({ body: CLOTHES[L % CLOTHES.length], skin: SKINS[(L >> 3) % SKINS.length], hair: HAIRS[(L >> 5) % HAIRS.length], hat: 'hair', bag: L % 3 === 0 });
+        const look = { body: CLOTHES[L % CLOTHES.length], skin: SKINS[(L >> 3) % SKINS.length], hair: HAIRS[(L >> 5) % HAIRS.length], hat: 'hair', bag: L % 3 === 0 };
+        if (c.vip) Object.assign(look, { body: 0xf1c40f, crown: true, bag: false });
+        if (c.thief) Object.assign(look, { body: 0x2d3436, hat: 'bandana', hatColor: 0x2d3436, mask: true, bag: true });
+        e = makeCharacter(look);
+        if (c.thief) {
+          const ring = mesh(G('ring', () => new THREE.RingGeometry(0.42, 0.55, 24).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: 0xff2d2d }), 0, 0.02, 0, false);
+          ring.visible = false; e.add(ring); e.userData.thiefRing = ring;
+        }
         const bub = sprite(bubbleTex('🥤'), 0.85, 0.93); bub.position.y = 2.05; e.add(bub);
         const bar = makeBar(0.8); bar.position.y = 1.62; e.add(bar);
         e.userData.bub = bub; e.userData.bar = bar;
@@ -486,11 +587,15 @@ export class Renderer3D {
       ud.body.rotation.y = lerpAngle(ud.body.rotation.y, c.ry, k);
       const sc = c.st === 'walk' && c.mood && Math.hypot(c.x - DOOR.x, c.z - DOOR.z) < 0.8 ? 0.3 : 0.92;
       e.scale.setScalar(e.scale.x + (sc - e.scale.x) * k);
-      const moving = c.st === 'walk';
+      const moving = c.st === 'walk' || c.st === 'flee';
       this.animChar(e, dt, moving, c.scan > 0, false, c.st === 'angry');
       // bubble
       let emo = null, col = '#ffffff';
-      if (c.st === 'angry') { emo = '💢'; col = '#ff9f9f'; }
+      if (ud.thiefRing) ud.thiefRing.visible = c.st === 'flee';
+      if (c.st === 'flee') { emo = '💰'; col = Math.sin(this.time * 12) > 0 ? '#ff6b6b' : '#ffd8d8'; }
+      else if (c.mood === 'caught') emo = '😵';
+      else if (c.thief && !c.mood) emo = '😏';
+      else if (c.st === 'angry') { emo = '💢'; col = '#ff9f9f'; }
       else if (c.mood === 'happy') emo = '😊';
       else if (c.mood === 'mad') { emo = '😠'; col = '#ff9f9f'; }
       else if (c.mood === 'sad') emo = '😞';
@@ -607,6 +712,11 @@ export class Renderer3D {
   }
 
   update(dt) {
+    if (this.rain.visible) {
+      const a = this.rain.geometry.attributes.position;
+      for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 16; if (y < 0) y += 14; a.setY(i, y); }
+      a.needsUpdate = true;
+    }
     for (const f of this.floaters) {
       f.life -= dt; f.s.position.y += dt * 1.0;
       f.s.material.opacity = Math.min(1, f.life * 1.5);
@@ -624,6 +734,8 @@ export class Renderer3D {
     this.renderer.render(this.scene, this.camera);
   }
 }
+
+const PING_EMOJI = { help: '🙋', crates: '📦', cash: '💵', spill: '💦', thief: '🦹', ok: '👍' };
 
 function lerpAngle(a, b, k) {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;

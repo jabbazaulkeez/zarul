@@ -1,38 +1,67 @@
 # 🏪 Mini Mart Mayhem
 
-A chaotic **3D online co-op game for 1–4 phones**. You and your friends run a mini mart for a 4-minute
-shift. It plays like Overcooked: everybody has a job, customers keep coming, and things get messy fast.
+A chaotic **3D online co-op game for 1–4 phones**. You and your friends run a mini mart together, one shift
+per level. It plays like Overcooked: everybody has a job, customers keep coming, and things get messy fast.
 
-Each player picks one of four jobs:
+## 🎲 Random jobs
 
-| Job | What you do |
+At the start of every shift, each player is **dealt a random job** (the game tries to give you a different
+job from last time, so everyone learns all four):
+
+| Job | What only this job can do |
 |---|---|
-| 👔 **Manager** | Order crates at the 💻 computer (costs money). Carry cash from the 💵 register to the 🔒 safe. Calm angry 💢 customers. |
-| 🧾 **Cashier** | Stand behind the counter. Hold **USE** to scan the customer at the front of the line. If the register is full ($50) you can't scan until the Manager empties it. |
-| 🧹 **Cleaner** | Grab the mop and hold **USE** on 💦 spills. Pick up trash and put it in the 🗑️ bin. You never slip, but everyone else does! |
-| 📦 **Mart Worker** | Take crates from the storage room, carry them to the matching shelf, and hold **USE** to restock. |
+| 👔 **Manager** | Order crates at the 💻 computer (costs money). Put cash in the 🔒 safe. Calm angry 💢 customers. |
+| 🧾 **Cashier** | Hold **USE** at the register to scan the customer at the front of the line. |
+| 🧹 **Cleaner** | Mop 💦 spills (hold **USE** with the mop). Never slips — everyone else does! |
+| 📦 **Mart Worker** | Restock shelves (hold **USE** with a crate at the matching shelf). |
 
-The jobs depend on each other. The worker runs out of crates unless the manager orders more. The cashier gets
-stuck when the register is full. Spills make people slide around, and a dirty shop makes customers grumpy and
-lowers their tips. Customers who wait too long get angry, and if nobody calms them down they storm out and you
-lose $5.
+## 🤝 Teamwork
 
-With fewer than 4 players, **anyone can do the jobs nobody picked**, so the game still works with 1, 2 or 3 players.
-Customer numbers and star targets also scale with the number of players.
+- **Anyone can carry anything** (crates, cash bags, trash, the mop), but only the right job can finish the task.
+  Face a teammate and tap **GRAB** to **pass** them what you're holding. For example, the cashier grabs the full
+  register's cash and passes it to the manager, or a free player ferries crates to the worker.
+- Tap 📣 to **call your team** ("Need crates!", "Register full!", "Spill here!", "Thief!"…). The message pops up on
+  everyone's phone.
+- Each player's HUD shows **alerts for their job** ("Order 🍎", "Register full – bank the cash!", "2 spills to mop").
+- Serve happy customers in a row to build a 🔥 **combo** that boosts tips. One angry customer breaks it.
+- After every shift you see what each teammate did best, plus a 🏆 MVP.
+- With fewer than 4 players, jobs nobody has can be done by anyone, and targets scale down.
 
-## 🎮 Controls
+## 🗓️ 12 levels
 
-- **Phone:** drag your left thumb to move. Tap **GRAB** to pick up or drop. Hold **USE** to work. Tap 💨 to dash.
-  The buttons glow and show a hint when there's something you can do.
-- **Keyboard:** WASD or the arrow keys move, **Space** grabs, **E** (hold) works, **Shift** dashes.
+Earn at least ★ on a day to unlock the next. Each day changes the store layout (Classic, Long Aisles,
+Island Store, Crowded Corner), the time of day and weather (sunny, sunset, rain, night), and the rules:
 
-Turn your phone sideways (landscape) for the best view.
+| Day | Name | What's new |
+|---|---|---|
+| 1 | Opening Day | Easy start, no spills |
+| 2 | Busy Morning | More customers, first spills |
+| 3 | Long Aisles | New layout with promo stands, first rush hour |
+| 4 | VIP Visit | 👑 VIPs pay double but hate waiting |
+| 5 | Rainy Day | Wet floors by the door, island layout |
+| 6 | Tiny Till | Register holds only $30 |
+| 7 | Shoplifters! | 🦹 Thieves grab stock and run. Bump into them! |
+| 8 | Night Shift | Crowded layout at night |
+| 9 | Supply Crisis | Almost empty storage, slow trucks |
+| 10 | Weekend Madness | Huge shopping lists, three rush hours |
+| 11 | Storm Sale | Rain, thieves, VIPs and a small till |
+| 12 | Mayhem Finale | Everything at once |
+
+## 🎮 Controls (made for phones)
+
+Play with your phone **sideways** (the game asks you to rotate). The camera follows your character so everything
+is big enough to see; tap 🔍 / 🔭 to switch between the close-up and the whole shop.
+
+- **Left thumb:** drag anywhere on the left side to move.
+- **GRAB:** pick up, drop, or pass to a teammate. **USE** (hold): work. 💨: dash. 📣: call your team.
+- The buttons glow and show what they'll do. Phones vibrate when something important happens.
+- **Keyboard:** WASD/arrows to move, **Space** to grab, **E** (hold) to use, **Shift** to dash.
 
 ## 🌐 Playing online with other phones
 
 1. One player taps **Create Room** and gets a 4-letter room code.
 2. Everyone else types the code and taps **Join**, or taps the **Invite friends** link the host shares.
-3. Everyone picks a job, and the host taps **Start Shift**.
+3. The host picks a day (level) and taps **Start**. Jobs are dealt randomly, then a 3-2-1 countdown opens the shop.
 
 Multiplayer uses **WebRTC peer-to-peer** through [PeerJS](https://peerjs.com). The host's phone runs the game,
 and the other phones connect straight to it over the internet, whether they're on Wi-Fi or mobile data. This means
@@ -68,13 +97,14 @@ host (Render, Railway, Fly.io and so on) to play over the internet.
 
 ```
 index.html        UI screens, HUD, touch controls
-js/world.js       map layout, constants, collisions, customer pathfinding (A*)
-js/rules.js       interaction rules (what GRAB/USE does), shared by host and clients
+js/world.js       map layouts, constants, collisions, customer pathfinding (A*)
+js/levels.js      the 12 levels and weather themes
+js/rules.js       interaction rules (what GRAB/USE does, job locks, alerts), shared by host and clients
 js/game.js        host-side game simulation
 js/net.js         PeerJS + WebSocket relay transports
 js/render.js      Three.js scene, characters, effects
 js/input.js       virtual joystick, buttons, keyboard
 js/audio.js       synthesized sound effects and music
-js/main.js        menus, lobby, sessions, game loop
+js/main.js        menus, lobby, levels, random jobs, sessions, game loop
 server.mjs        optional static + relay server
 ```
