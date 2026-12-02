@@ -4,7 +4,7 @@
 // Host API:   start() -> code, onJoin(id), onLeave(id), onMsg(id, m), send(id, m), broadcast(m), close()
 // Client API: join(code) -> myId, onMsg(m), onClose(reason), send(m), close()
 
-const PREFIX = 'minimart-mayhem-v1-';
+const PREFIX = 'tanahmerah-mart-v2-';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const makeCode = () => Array.from({ length: 4 }, () => ALPHA[(Math.random() * ALPHA.length) | 0]).join('');
 

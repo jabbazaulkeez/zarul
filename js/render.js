@@ -198,6 +198,10 @@ function itemMesh(it) {
     const can = mesh(G('can', () => new THREE.CylinderGeometry(0.06, 0.06, 0.18, 8)), M(0xb2bec3), 0.16, 0.06, 0.05);
     can.rotation.z = Math.PI / 2; g.add(can);
     g.add(mesh(G('peel', () => new THREE.TorusGeometry(0.07, 0.025, 6, 10, Math.PI)), M(0xfdcb6e), -0.12, 0.04, 0.08));
+  } else if (it.k === 'bag') {
+    const b = mesh(G('tbag', () => new THREE.SphereGeometry(0.26, 12, 10)), M(0x2d3436), 0, 0.24, 0); b.scale.set(1, 1.1, 0.9);
+    g.add(b, mesh(G('tbagtie', () => new THREE.ConeGeometry(0.08, 0.16, 8)), M(0x2d3436), 0, 0.55, 0));
+    g.add(mesh(G('tbagknot', () => new THREE.SphereGeometry(0.05, 8, 6)), M(0xfdcb6e), 0, 0.6, 0));
   } else if (it.k === 'mop') {
     const mop = new THREE.Group();
     mop.add(mesh(G('stick', () => new THREE.CylinderGeometry(0.03, 0.03, 1.3, 6)), M(0x8d6e63), 0, 0.65, 0));
@@ -339,8 +343,10 @@ export class Renderer3D {
     // store sign
     const signTex = canvasTex('sign', 1024, 160, (g, w, h) => {
       g.fillStyle = '#e8483b'; roundRect(g, 0, 0, w, h, 40); g.fill();
-      g.fillStyle = '#fff'; g.font = 'bold 104px Fredoka, "Trebuchet MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('MINI MART MAYHEM', w / 2, h / 2 + 6);
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      let fs = 104;
+      do { g.font = `bold ${fs}px Fredoka, "Trebuchet MS", sans-serif`; fs -= 4; } while (g.measureText('TANAH MERAH MART').width > w - 70 && fs > 40);
+      g.fillText('TANAH MERAH MART', w / 2, h / 2 + 6);
     });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.0), new THREE.MeshBasicMaterial({ map: signTex, transparent: true }));
     sign.position.set(0.3, 2.15, -6.99); S.add(sign);
@@ -471,14 +477,43 @@ export class Renderer3D {
         }
       }
       o.label = sprite(labelTex('x'), 2.0, 0.56); o.label.position.set(s.cx, h + 0.8, s.cz); S.add(o.label);
+      o.dust = new THREE.Group(); o.dust.visible = false;
+      const dm = new THREE.MeshBasicMaterial({ color: 0xb2a999, transparent: true, opacity: 0.55, depthWrite: false });
+      for (let i = 0; i < 5; i++) {
+        const d = new THREE.Mesh(G('dustp', () => new THREE.SphereGeometry(0.22, 8, 6)), dm);
+        d.position.set(s.cx - s.w / 2 + 0.3 + i * (s.w - 0.6) / 4, h * (wall ? 0.55 : 1) + 0.15 + (i % 2) * 0.12, s.cz + (wall ? 0.3 : 0));
+        d.scale.set(1.2, 0.6, 1); o.dust.add(d);
+      }
+      S.add(o.dust);
     } else if (s.type === 'counter') {
       S.add(box(s.w, 0.9, s.d, 0x8e5b3a, s.cx, 0.45, s.cz));
       S.add(box(s.w + 0.1, 0.06, s.d + 0.1, 0xf5f6fa, s.cx, 0.93, s.cz));
-      S.add(box(0.6, 0.03, s.d - 1.6, 0x2d3436, s.cx, 0.97, s.cz + 0.6));
+      S.add(box(0.6, 0.03, 1.0, 0x2d3436, s.cx, 0.97, s.cz - 1.75), box(0.6, 0.03, 1.0, 0x2d3436, s.cx, 0.97, s.cz + 0.25));
     } else if (s.type === 'register') {
-      S.add(box(0.55, 0.3, 0.45, 0x34495e, s.cx, 1.11, s.cz));
+      S.add(box(0.55, 0.3, 0.45, s.ri ? 0x16a085 : 0x34495e, s.cx, 1.11, s.cz));
       const scr = box(0.4, 0.26, 0.05, 0x81ecec, s.cx + 0.12, 1.42, s.cz, false); scr.rotation.y = Math.PI / 2; scr.rotation.x = -0.3; S.add(scr);
-      o.label = sprite(labelTex('$0'), 2.3, 0.65); o.label.position.set(s.cx, 2.15, s.cz); S.add(o.label);
+      // little lane light on a pole
+      S.add(box(0.05, 0.8, 0.05, 0x7f8c8d, s.cx - 0.35, 1.3, s.cz - 0.3));
+      S.add(box(0.26, 0.26, 0.06, s.ri ? 0x2fb36b : 0xe8483b, s.cx - 0.35, 1.8, s.cz - 0.3, false));
+      o.label = sprite(labelTex('$0'), 2.6, 0.6); o.label.position.set(s.cx, s.ri ? 2.15 : 2.6, s.cz); S.add(o.label);
+    } else if (s.type === 'dock') {
+      S.add(box(s.w, 0.12, s.d, 0xb07d4f, s.cx, 0.06, s.cz));
+      S.add(box(0.12, 1.9, 1.4, 0x636e72, -10.0, 0.95, s.cz));
+      for (let i = 0; i < 5; i++) S.add(box(0.14, 0.05, 1.3, 0x95a5a6, -9.93, 0.25 + i * 0.35, s.cz, false));
+      o.boxes = [];
+      for (let i = 0; i < 4; i++) {
+        const b = new THREE.Group();
+        b.add(box(0.42, 0.3, 0.36, 0xd8a86b, 0, 0.15, 0));
+        b.add(box(0.44, 0.05, 0.1, 0xc0392b, 0, 0.3, 0, false));
+        b.position.set(s.cx + (i % 2 - 0.5) * 0.44, 0.12 + ((i / 2) | 0) * 0.31, s.cz + (i % 2 ? 0.12 : -0.12));
+        b.visible = false; S.add(b); o.boxes.push(b);
+      }
+      o.label = sprite(labelTex('🚚 DOCK'), 2.0, 0.56); o.label.position.set(s.cx + 0.2, 1.9, s.cz); S.add(o.label);
+    } else if (s.type === 'dumpster') {
+      S.add(box(s.w, 0.85, s.d, 0x1e8449, s.cx, 0.45, s.cz));
+      const lid = box(s.w + 0.06, 0.08, s.d + 0.06, 0x145a32, s.cx, 0.9, s.cz - 0.02); lid.rotation.x = -0.08; S.add(lid);
+      for (const dx of [-0.4, 0.4]) S.add(mesh(G('wheel', () => new THREE.CylinderGeometry(0.08, 0.08, 0.06, 10).rotateZ(Math.PI / 2)), M(0x2d3436), s.cx + dx, 0.08, s.cz + s.d / 2 - 0.05));
+      const l = sprite(labelTex('🚮 DUMPSTER', { size: 34 }), 1.9, 0.46); l.position.set(s.cx - 0.55, 1.3, s.cz + 0.1); S.add(l);
     } else if (s.type === 'computer') {
       S.add(box(s.w, 0.08, s.d, 0xa0522d, s.cx, 0.75, s.cz));
       S.add(box(0.08, 0.75, 0.08, 0x6d3a1d, s.cx - s.w / 2 + 0.1, 0.37, s.cz), box(0.08, 0.75, 0.08, 0x6d3a1d, s.cx + s.w / 2 - 0.1, 0.37, s.cz));
@@ -499,7 +534,8 @@ export class Renderer3D {
     } else if (s.type === 'bin') {
       S.add(mesh(G('bin', () => new THREE.CylinderGeometry(0.36, 0.3, 0.8, 14)), M(0x27ae60), s.cx, 0.4, s.cz));
       S.add(mesh(G('lid', () => new THREE.CylinderGeometry(0.38, 0.38, 0.06, 14)), M(0x1e8449), s.cx, 0.82, s.cz));
-      const l = sprite(labelTex('🗑️ BIN', { size: 36 }), 1.5, 0.42); l.position.set(s.cx - 0.3, 1.5, s.cz); S.add(l);
+      o.label = sprite(labelTex('🗑️ BIN', { size: 36 }), 1.5, 0.42); o.label.position.set(s.cx - 0.3, 1.5, s.cz); S.add(o.label);
+      o.full = mesh(G('binbag', () => new THREE.SphereGeometry(0.3, 10, 8)), M(0x2d3436), s.cx, 0.9, s.cz); o.full.scale.set(1, 0.6, 1); o.full.visible = false; S.add(o.full);
     }
     this.stationObjs[s.id] = o;
   }
@@ -518,12 +554,24 @@ export class Renderer3D {
         setSpriteTex(o.label, labelTex(`${ITEMS[s.item].emoji} ${n}${incoming ? ' 🚚' : ''}`, { bg: n === 0 ? 'rgba(214,48,49,0.92)' : 'rgba(20,24,40,0.78)' }));
       } else if (s.type === 'shelf') {
         const n = view ? view.shelves[s.item] : CFG.startShelf;
+        const dusty = view && view.dust ? view.dust[s.item] : 0, exp = view && view.exp ? view.exp[s.item] : 0;
         o.products.forEach((p, i) => (p.visible = i < n));
-        setSpriteTex(o.label, labelTex(`${ITEMS[s.item].emoji} ${n}/${CFG.shelfMax}`, { bg: n === 0 ? 'rgba(214,48,49,0.92)' : n <= 2 ? 'rgba(240,140,0,0.92)' : 'rgba(20,24,40,0.7)' }));
+        o.dust.visible = !!dusty;
+        const flash = Math.sin(this.time * 8) > 0;
+        if (exp) setSpriteTex(o.label, labelTex(`${ITEMS[s.item].emoji} EXPIRED!`, { bg: flash ? 'rgba(130,88,20,0.95)' : 'rgba(214,48,49,0.95)' }));
+        else setSpriteTex(o.label, labelTex(`${ITEMS[s.item].emoji} ${n}/${CFG.shelfMax}${dusty ? ' 🕸️' : ''}`, { bg: n === 0 ? 'rgba(214,48,49,0.92)' : n <= 2 ? 'rgba(240,140,0,0.92)' : dusty ? 'rgba(110,96,80,0.92)' : 'rgba(20,24,40,0.7)' }));
       } else if (s.type === 'register') {
         const cap = view ? view.regCap : CFG.regCap;
-        const r = view ? view.reg : 0, full = r >= cap;
-        setSpriteTex(o.label, labelTex(`💵 $${r}/${cap}`, { bg: full ? (Math.sin(this.time * 10) > 0 ? 'rgba(214,48,49,0.95)' : 'rgba(120,20,20,0.95)') : 'rgba(20,24,40,0.78)', size: 38 }));
+        const r = view && view.regs ? view.regs[s.ri] : 0, full = r >= cap;
+        setSpriteTex(o.label, labelTex(`${s.ri ? 'EXPRESS' : 'TILL 1'} 💵 $${r}/${cap}`, { bg: full ? (Math.sin(this.time * 10) > 0 ? 'rgba(214,48,49,0.95)' : 'rgba(120,20,20,0.95)') : s.ri ? 'rgba(22,110,80,0.85)' : 'rgba(20,24,40,0.78)', size: 34 }));
+      } else if (s.type === 'dock') {
+        const d = view && view.dock ? view.dock : [];
+        o.boxes.forEach((b, i) => (b.visible = i < d.length));
+        setSpriteTex(o.label, labelTex(d.length ? '🚚 ' + d.slice(0, 4).map(i => ITEMS[i].emoji).join('') : '🚚 DOCK', { bg: d.length ? (Math.sin(this.time * 6) > 0 ? 'rgba(240,140,0,0.95)' : 'rgba(20,24,40,0.85)') : 'rgba(20,24,40,0.6)' }));
+      } else if (s.type === 'bin') {
+        const b = view ? view.bin || 0 : 0, full = b >= CFG.binMax;
+        o.full.visible = full;
+        setSpriteTex(o.label, labelTex(`🗑️ ${b}/${CFG.binMax}`, { bg: full ? (Math.sin(this.time * 8) > 0 ? 'rgba(214,48,49,0.95)' : 'rgba(120,20,20,0.95)') : 'rgba(20,24,40,0.7)', size: 36 }));
       }
     }
     if (!view) return;
@@ -671,6 +719,7 @@ export class Renderer3D {
         if (hold.k === 'mop') { m.position.set(0.3, -0.5, -0.1); m.rotation.x = 0.5; }
         else if (hold.k === 'crate') m.position.y = -0.12;
         else if (hold.k === 'trash') m.position.y = -0.05;
+        else if (hold.k === 'bag') m.position.y = -0.2;
         ud.hold.add(m);
       }
       ud.holdKey = key;

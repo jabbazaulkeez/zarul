@@ -1,5 +1,5 @@
 // Host-authoritative game simulation. Only the host runs this.
-import { CFG, ITEMS, ROLES, QUEUE, DOOR, MOP_HOME, SHELF_OF, STATIONS, findPath, randomShopPoint, resolve, setLayout } from './world.js';
+import { CFG, ITEMS, ROLES, QUEUES, DOOR, MOP_HOME, SHELF_OF, STATIONS, findPath, randomShopPoint, resolve, setLayout } from './world.js';
 import { grabTarget, useTarget, reach, nearComputer } from './rules.js';
 import { LEVELS, THEMES } from './levels.js';
 
@@ -7,7 +7,7 @@ const r2 = v => Math.round(v * 100) / 100;
 const PLAYER_MULT = [1.7, 1.7, 1.35, 1.12, 1.0];
 const INTRO = 4;
 export const PINGS = ['help', 'crates', 'cash', 'spill', 'thief', 'ok'];
-const newStats = () => ({ srv: 0, stock: 0, clean: 0, bank: 0, calm: 0, catch: 0, pass: 0, trash: 0, crates: 0 });
+const newStats = () => ({ srv: 0, stock: 0, clean: 0, bank: 0, calm: 0, catch: 0, pass: 0, trash: 0, crates: 0, dust: 0, bags: 0, exp: 0, unpack: 0 });
 
 export class Game {
   constructor(lobbyPlayers, levelIdx = 0) {
@@ -19,14 +19,17 @@ export class Game {
     this.events = [];
     this.custTimer = 1.5;
     this.spillTimer = 10 + Math.random() * 6;
+    this.dustTimer = (22 + Math.random() * 10) / Math.max(0.01, this.L.dust || 0);
+    this.expTimer = (30 + Math.random() * 10) / Math.max(0.01, this.L.expire || 0);
     this.bestCombo = 0;
     this.state = {
       ph: 'intro', introT: INTRO, tm: 0, dur: this.L.dur, lvl: levelIdx,
-      bank: CFG.startBank, reg: 0, regCap: this.L.regCap, srv: 0, lost: 0, clean: 100, combo: 0,
+      bank: CFG.startBank, reg: 0, regs: [0, 0], regCap: this.L.regCap, bin: 0,
+      dust: [0, 0, 0, 0], exp: [0, 0, 0, 0], dock: [], srv: 0, lost: 0, clean: 100, combo: 0,
       goal: this.computeGoals(n),
       shelves: [0, 1, 2, 3].map(() => CFG.startShelf),
       storage: [0, 1, 2, 3].map(() => this.L.startStorage),
-      dl: [], q: [], rush: 0,
+      dl: [], qs: [[], []], rush: 0,
       players: [], customers: [], items: [], spills: [],
     };
     for (const lp of lobbyPlayers) this.addPlayer(lp);
@@ -46,7 +49,7 @@ export class Game {
     }
     const e = (L.extra[0] + L.extra[1]) / 2;
     const items = 1 + e + e * 0.45;
-    const served = Math.min(n * (1 - L.thief), (L.dur - 10) / (1.6 + 0.45 * items));
+    const served = Math.min(n * (1 - L.thief), 1.3 * (L.dur - 10) / (1.6 + 0.45 * items));
     const ideal = 20 + served * items * 4 * 1.3 * (1 + L.vip);
     const team = [0.55, 0.55, 0.68, 0.8, 0.88][Math.min(4, nPlayers)];
     return [0.4, 0.62, 0.82].map(f => Math.max(15, Math.round(ideal * team * f / 5) * 5));
@@ -102,7 +105,10 @@ export class Game {
         this.ev({ e: 'coin', x: t.x, z: t.z, v: p.hold.amt, big: 1 });
         p.hold = null; break;
       case 'bin':
-        p.hold = null; p.st.trash++; this.ev({ e: 'bin', x: t.x, z: t.z }); break;
+        p.hold = null; p.st.trash++; s.bin++;
+        this.ev({ e: 'bin', x: t.x, z: t.z, full: s.bin >= CFG.binMax ? 1 : 0 }); break;
+      case 'dump':
+        p.hold = null; p.st.bags++; this.ev({ e: 'dump', x: t.x, z: t.z }); break;
       case 'return':
         s.storage[p.hold.item] = Math.min(CFG.storageMax, s.storage[p.hold.item] + 1);
         p.hold = null; this.ev({ e: 'drop', x: t.x, z: t.z }); break;
@@ -130,7 +136,8 @@ export class Game {
         s.storage[t.item]--; p.hold = { k: 'crate', item: t.item }; p.st.crates++;
         this.ev({ e: 'pick', x: p.x, z: p.z }); break;
       case 'cash':
-        p.hold = { k: 'cash', amt: s.reg }; s.reg = 0;
+        if (!(s.regs[t.ri] > 0)) return;
+        p.hold = { k: 'cash', amt: s.regs[t.ri] }; s.regs[t.ri] = 0; this.sumReg();
         this.ev({ e: 'cashup', x: t.x, z: t.z }); break;
     }
   }
@@ -140,7 +147,7 @@ export class Game {
     if (!p || s.ph !== 'play' || !(item >= 0 && item < 4)) return;
     if (!nearComputer(s, p)) return;
     if (s.bank < CFG.orderCost) { this.ev({ e: 'msg', to: id, text: 'Not enough money in the safe!' }); return; }
-    const pending = s.dl.filter(d => d.item === item).length * CFG.orderCrates;
+    const pending = (s.dl.filter(d => d.item === item).length + s.dock.filter(i => i === item).length) * CFG.orderCrates;
     if (s.storage[item] + pending >= CFG.storageMax) { this.ev({ e: 'msg', to: id, text: 'Storage is full of ' + ITEMS[item].name }); return; }
     s.bank -= CFG.orderCost;
     s.dl.push({ item, t: this.L.delivery });
@@ -166,16 +173,43 @@ export class Game {
     if (rushing && !s.rush) this.ev({ e: 'rush' });
     s.rush = rushing ? 1 : 0;
 
-    // deliveries
+    // deliveries: the truck drops them at the dock, the Mart Worker unpacks them into storage
     for (const d of s.dl) {
       d.t -= dt;
       if (d.t <= 0) {
-        s.storage[d.item] = Math.min(CFG.storageMax, s.storage[d.item] + CFG.orderCrates);
-        const pile = STATIONS.find(st => st.type === 'pile' && st.item === d.item);
-        this.ev({ e: 'deliver', item: d.item, x: pile.cx, z: pile.cz });
+        s.dock.push(d.item);
+        const dock = STATIONS.find(st => st.type === 'dock');
+        this.ev({ e: 'deliver', item: d.item, x: dock.cx, z: dock.cz });
       }
     }
     s.dl = s.dl.filter(d => d.t > 0);
+
+    // shelves gather dust (Cleaner wipes them)
+    if (L.dust > 0) {
+      this.dustTimer -= dt;
+      if (this.dustTimer <= 0) {
+        this.dustTimer = (24 - 6 * prog) * (0.8 + Math.random() * 0.4) * (this.mult > 1.3 ? 1.3 : 1) / L.dust;
+        const clean = [0, 1, 2, 3].filter(i => !s.dust[i]);
+        if (clean.length && s.dust.filter(Boolean).length < 2) {
+          const i = clean[(Math.random() * clean.length) | 0];
+          s.dust[i] = 1;
+          this.ev({ e: 'dusty', item: i, x: SHELF_OF[i].cx, z: SHELF_OF[i].cz });
+        }
+      }
+    }
+    // fruit and bread go off (Mart Worker clears them)
+    if (L.expire > 0) {
+      this.expTimer -= dt;
+      if (this.expTimer <= 0) {
+        this.expTimer = (34 - 8 * prog) * (0.8 + Math.random() * 0.4) * (this.mult > 1.3 ? 1.3 : 1) / L.expire;
+        const fresh = [2, 3].filter(i => !s.exp[i] && s.shelves[i] > 0);
+        if (fresh.length) {
+          const i = fresh[(Math.random() * fresh.length) | 0];
+          s.exp[i] = 1;
+          this.ev({ e: 'expired', item: i, x: SHELF_OF[i].cx, z: SHELF_OF[i].cz });
+        }
+      }
+    }
 
     // customers arrive
     this.custTimer -= dt;
@@ -203,8 +237,8 @@ export class Game {
     for (const c of s.customers) this.updateCustomer(c, dt, prog);
     s.customers = s.customers.filter(c => c.st !== 'gone');
 
-    const trash = s.items.filter(i => i.k === 'trash').length;
-    s.clean = Math.max(0, 100 - s.spills.length * 12 - trash * 7);
+    const trash = s.items.filter(i => i.k === 'trash' || i.k === 'bag').length;
+    s.clean = Math.max(0, 100 - s.spills.length * 12 - trash * 7 - s.dust.filter(Boolean).length * 8 - (s.bin >= CFG.binMax ? 5 : 0));
   }
 
   addSpill(x, z) {
@@ -250,6 +284,25 @@ export class Game {
       s.spills = s.spills.filter(sp => sp !== obj);
       p.st.clean++;
       this.ev({ e: 'clean', x: obj.x, z: obj.z });
+    } else if (t.a === 'unpack') {
+      const item = s.dock.shift();
+      if (item === undefined) return;
+      s.storage[item] = Math.min(CFG.storageMax, s.storage[item] + CFG.orderCrates);
+      p.st.unpack++;
+      const pile = STATIONS.find(st => st.type === 'pile' && st.item === item);
+      this.ev({ e: 'unpack', item, x: pile.cx, z: pile.cz });
+    } else if (t.a === 'bag') {
+      if (!s.bin || p.hold) return;
+      s.bin = 0; p.hold = { k: 'bag' };
+      this.ev({ e: 'pick', x: t.x, z: t.z });
+    } else if (t.a === 'dust') {
+      s.dust[t.item] = 0; p.st.dust++;
+      this.ev({ e: 'clean', x: t.x, z: t.z });
+    } else if (t.a === 'expire') {
+      if (!s.exp[t.item] || p.hold) return;
+      s.exp[t.item] = 0; s.shelves[t.item] = Math.max(0, s.shelves[t.item] - 2);
+      p.hold = { k: 'trash' }; p.st.exp++;
+      this.ev({ e: 'fresh', x: t.x, z: t.z });
     } else if (t.a === 'scan') {
       p.st.srv++;
       this.pay(obj);
@@ -270,14 +323,17 @@ export class Game {
     this.bestCombo = Math.max(this.bestCombo, s.combo);
     const comboMult = 1 + 0.1 * Math.min(s.combo, 10);
     const tip = Math.round(amount * (0.1 + 0.4 * c.pat) * (s.clean / 100) * comboMult);
-    s.reg += amount + tip;
+    const lane = c.lane || 0;
+    s.regs[lane] += amount + tip; this.sumReg();
     s.srv++;
-    this.ev({ e: 'coin', x: QUEUE[0][0], z: QUEUE[0][1], v: amount + tip, combo: s.combo >= 3 ? s.combo : 0 });
-    s.q = s.q.filter(id => id !== c.id);
+    this.ev({ e: 'coin', x: QUEUES[lane][0][0], z: QUEUES[lane][0][1], v: amount + tip, combo: s.combo >= 3 ? s.combo : 0 });
+    s.qs[lane] = s.qs[lane].filter(id => id !== c.id);
     c.mood = 'happy'; c.scan = 0;
     if (Math.random() < 0.2 * this.L.trash) this.dropTrash(c.x - 1.3, c.z + 0.6 + Math.random());
     this.walkTo(c, DOOR.x, DOOR.z, 'exit');
   }
+
+  sumReg() { const s = this.state; s.reg = s.regs[0] + s.regs[1]; }
 
   breakCombo() {
     const s = this.state;
@@ -333,14 +389,19 @@ export class Game {
       this.walkTo(c, DOOR.x, DOOR.z, 'exit');
     } else {
       c.want = -1;
-      if (!s.q.includes(c.id)) s.q.push(c.id);
+      if (!s.qs.some(q => q.includes(c.id))) {
+        // pick the shorter line (Till 1 wins ties)
+        c.lane = s.qs[1].length < s.qs[0].length ? 1 : 0;
+        s.qs[c.lane].push(c.id);
+      }
       this.goQueue(c);
     }
   }
 
   goQueue(c) {
-    const idx = this.state.q.indexOf(c.id);
-    const sl = QUEUE[Math.min(idx, QUEUE.length - 1)];
+    const Q = QUEUES[c.lane || 0];
+    const idx = this.state.qs[c.lane || 0].indexOf(c.id);
+    const sl = Q[Math.min(idx, Q.length - 1)];
     c.slot = idx;
     this.walkTo(c, sl[0], sl[1], 'queue');
   }
@@ -348,7 +409,7 @@ export class Game {
   nearMess(c) {
     const s = this.state;
     for (const sp of s.spills) if (Math.hypot(sp.x - c.x, sp.z - c.z) < 1.6) return true;
-    for (const it of s.items) if (it.k === 'trash' && Math.hypot(it.x - c.x, it.z - c.z) < 1.4) return true;
+    for (const it of s.items) if ((it.k === 'trash' || it.k === 'bag') && Math.hypot(it.x - c.x, it.z - c.z) < 1.4) return true;
     return false;
   }
 
@@ -396,7 +457,7 @@ export class Game {
         this.tryTake(c);
         break;
       case 'queue': {
-        const idx = s.q.indexOf(c.id);
+        const idx = s.qs[c.lane || 0].indexOf(c.id);
         if (idx !== c.slot) { this.goQueue(c); break; }
         if (idx > 0 || c.scan <= 0) c.pat -= dt / 60 * drain * (messy ? 1.5 : 1) * (1 + prog * 0.5);
         if (idx === 0) c.ry = Math.PI / 2;
@@ -406,7 +467,7 @@ export class Game {
         c.angryT -= dt;
         if (c.angryT <= 0) {
           s.lost++; s.bank -= CFG.lostPenalty * (c.vip ? 2 : 1);
-          s.q = s.q.filter(id => id !== c.id);
+          s.qs = s.qs.map(q => q.filter(id => id !== c.id));
           c.mood = 'mad';
           this.ev({ e: 'lost', x: c.x, z: c.z, v: -CFG.lostPenalty * (c.vip ? 2 : 1) });
           this.walkTo(c, DOOR.x, DOOR.z, 'exit');
@@ -435,7 +496,7 @@ export class Game {
       const sh = SHELF_OF[c.list[c.li]];
       c.ry = sh.az < sh.cz ? Math.PI : 0;
     } else if (c.goal === 'queue') {
-      const idx = this.state.q.indexOf(c.id);
+      const idx = this.state.qs[c.lane || 0].indexOf(c.id);
       if (idx !== c.slot) { this.goQueue(c); return; }
       c.st = 'queue'; c.ar = true;
     } else if (c.goal === 'exit') {
@@ -454,9 +515,9 @@ export class Game {
       this.walkTo(c, DOOR.x, DOOR.z, 'escape');
       return;
     }
-    if (s.shelves[item] > 0) {
+    if (s.shelves[item] > 0 && !s.exp[item]) {
       s.shelves[item]--; c.bought.push(item); c.n++; c.li++; c.want = -1;
-      c.pat = Math.min(1, c.pat + 0.15);
+      c.pat = s.dust[item] ? Math.max(0.05, c.pat - 0.08) : Math.min(1, c.pat + 0.15);
       this.ev({ e: 'take', x: c.x, z: c.z });
       this.nextGoal(c);
     } else c.st = 'wait';
@@ -480,8 +541,8 @@ export class Game {
     const s = this.state;
     return {
       t: 's', ph: s.ph, introT: r2(s.introT), tm: r2(s.tm), dur: s.dur, lvl: s.lvl,
-      bank: s.bank, reg: s.reg, regCap: s.regCap, srv: s.srv, lost: s.lost, clean: s.clean, combo: s.combo, rush: s.rush,
-      goal: s.goal, shelves: s.shelves, storage: s.storage, q: s.q,
+      bank: s.bank, reg: s.reg, regs: s.regs, regCap: s.regCap, bin: s.bin, dust: s.dust, exp: s.exp, dock: s.dock, srv: s.srv, lost: s.lost, clean: s.clean, combo: s.combo, rush: s.rush,
+      goal: s.goal, shelves: s.shelves, storage: s.storage, qs: s.qs,
       dl: s.dl.map(d => ({ item: d.item, t: r2(d.t) })),
       players: s.players.map(p => ({ id: p.id, name: p.name, role: p.role, slot: p.slot, x: r2(p.x), z: r2(p.z), ry: r2(p.ry), hold: p.hold, act: r2(p.act), slip: p.slip, mv: p.mv, using: p.using ? 1 : 0, ping: p.ping })),
       customers: s.customers.map(c => ({ id: c.id, x: r2(c.x), z: r2(c.z), ry: r2(c.ry), st: c.st, want: c.want, pat: r2(c.pat), scan: r2(c.scan), calm: r2(c.calm), look: c.look, n: c.n, ar: c.ar, mood: c.mood, at: r2(c.angryT), vip: c.vip ? 1 : 0, thief: c.thief ? 1 : 0 })),

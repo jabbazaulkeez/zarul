@@ -21,31 +21,31 @@ export const ROLES = {
   },
   cashier: {
     name: 'Cashier', emoji: '🧾', color: '#e8483b',
-    short: 'Scan customers at the checkout',
+    short: 'Scan customers at Till 1 • Help at the Express till',
     tips: [
-      'Stand behind the counter at the 💵 register.',
-      'Hold USE to scan the customer at the front of the line.',
-      'Register full? Grab the cash and pass it to the Manager!',
+      'Stand behind the counter. Till 1 is yours, and the Express till needs you too when it gets busy.',
+      'Hold USE to scan the customer at the front of each line.',
+      'Till full? Grab the cash and pass it to the Manager!',
     ],
     spawn: { x: 8.5, z: -1.0 },
   },
   cleaner: {
     name: 'Cleaner', emoji: '🧹', color: '#2fb36b',
-    short: 'Mop spills • Bin trash • Never slips',
+    short: 'Mop spills • Wipe dusty shelves • Take out the trash',
     tips: [
-      'Grab the 🧹 mop (top right), then hold USE on 💦 spills.',
-      'Only you can mop – everyone else slips on spills!',
-      'Throw 🗑️ trash in the bin. A dirty shop means smaller tips.',
+      'Grab the 🧹 mop (top right), then hold USE on 💦 spills. Only you can mop, and you never slip!',
+      'Hold USE at a 🕸️ dusty shelf to wipe it. Dust scares customers and shrinks tips.',
+      '🗑️ Bin full? Hold USE at the bin to bag it, then carry the bag to the 🚮 dumpster.',
     ],
     spawn: { x: 8.2, z: -5.4 },
   },
   worker: {
     name: 'Mart Worker', emoji: '📦', color: '#f08c00',
-    short: 'Carry crates from storage • Restock shelves',
+    short: 'Restock shelves • Unpack deliveries • Clear expired food',
     tips: [
-      'Grab a crate in the 📦 storage room (top left).',
-      'Only YOU can restock – teammates can carry crates to you!',
-      'Storage empty? Ping the Manager to order more.',
+      'Grab a crate in the 📦 storage room and hold USE at the matching shelf. Teammates can carry crates to you!',
+      'New stock arrives at the 🚚 dock (storage room). Hold USE there to unpack it.',
+      '⚠️ Expired 🍎/🍞? Hold USE at the shelf to clear it, then bin the trash.',
     ],
     spawn: { x: -7.2, z: -2.6 },
   },
@@ -71,6 +71,8 @@ export const CFG = {
   radius: 0.35,
   maxCustomers: 8,
   stars: [110, 210, 310],
+  binMax: 4,           // trash pieces the bin holds before the cleaner must take the bag out
+  expressSlow: 1.4,    // non-cashiers scan slower at the express till
 };
 
 export const BOUNDS = { minX: -10, maxX: 10, minZ: -7, maxZ: 7 };
@@ -96,7 +98,10 @@ const BASE_STATIONS = [
   R(-2.2, -6.5, 3.2, 0.9, { id: 'shelf0', type: 'shelf', item: 0, ax: -2.2, az: -5.45 }),
   R(2.6, -6.5, 3.0, 0.9, { id: 'shelf3', type: 'shelf', item: 3, ax: 2.6, az: -5.45 }),
   R(7.2, 0.3, 1.0, 4.0, { id: 'counter', type: 'counter' }),
-  R(7.2, -1.0, 1.0, 1.0, { id: 'register', type: 'register', noCollide: true }),
+  R(7.2, -0.7, 1.0, 0.9, { id: 'register', type: 'register', ri: 0, noCollide: true }),
+  R(7.2, 1.3, 1.0, 0.9, { id: 'register2', type: 'register', ri: 1, noCollide: true }),
+  R(-9.45, -0.8, 0.9, 1.0, { id: 'dock', type: 'dock' }),
+  R(7.6, -6.55, 1.2, 0.8, { id: 'dumpster', type: 'dumpster' }),
   R(-8.3, 1.0, 1.8, 0.8, { id: 'computer', type: 'computer' }),
   R(-9.45, 6.4, 0.9, 0.9, { id: 'safe', type: 'safe' }),
   R(9.5, -6.55, 0.8, 0.6, { id: 'mops', type: 'mops' }),
@@ -144,9 +149,10 @@ export let stationById = {};
 export let SHELF_OF = [];
 export let COLLIDERS = [];
 
-export const QUEUE = [
-  [6.15, -1.0], [6.15, 0.1], [6.15, 1.2], [6.15, 2.3], [6.15, 3.4],
-  [6.15, 4.5], [5.0, 4.9], [3.9, 4.9],
+// Two checkout lines: Till 1 (cashier) queues up the aisle, the Express till queues toward the door.
+export const QUEUES = [
+  [[6.15, -0.7], [6.15, -1.8], [6.15, -2.9], [6.15, -4.0], [5.05, -4.6], [3.95, -4.6]],
+  [[6.15, 1.3], [6.15, 2.4], [6.15, 3.5], [6.15, 4.6], [5.0, 5.0], [3.9, 5.0]],
 ];
 export const DOOR = { x: 1.0, z: 6.55 };
 export const MOP_HOME = { x: 9.0, z: -5.8 };

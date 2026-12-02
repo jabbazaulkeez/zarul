@@ -400,6 +400,10 @@ const STAT_INFO = {
   pass: ['🤝', 'Team Player', n => `passed ${pl(n, 'item')}`, 2],
   trash: ['🗑️', 'Tidy Up', n => `binned ${n} trash`, 2],
   crates: ['💪', 'Crate Carrier', n => `carried ${pl(n, 'crate')}`, 1.5],
+  dust: ['🪶', 'Dust Buster', n => `wiped ${pl(n, 'dusty shelf', 'dusty shelves')}`, 3],
+  bags: ['🚮', 'Bag Runner', n => `took out ${pl(n, 'trash bag')}`, 3],
+  exp: ['🥀', 'Fresh Keeper', n => `cleared ${pl(n, 'expired shelf', 'expired shelves')}`, 3],
+  unpack: ['🚚', 'Truck Unloader', n => `unpacked ${pl(n, 'delivery', 'deliveries')}`, 3],
 };
 
 function onEnd(res) {
@@ -410,7 +414,7 @@ function onEnd(res) {
   const lv = LEVELS[res.lvl];
   $('#r-title').textContent = `Day ${res.lvl + 1} · ${lv.name}`;
   $('#r-stars').innerHTML = [0, 1, 2].map(i => `<span class="${i < res.stars ? 'on' : ''}" style="animation-delay:${0.3 + i * 0.35}s">★</span>`).join('');
-  const msg = ['Rough shift… try again!', 'Shop survived! Next day unlocked!', 'Great teamwork!', 'Legendary mini mart team!'][res.stars];
+  const msg = ['Rough shift… try again!', 'Shop survived! Next day unlocked!', 'Great teamwork!', 'Legendary Tanah Merah Mart team!'][res.stars];
   // per-player highlights + MVP
   let mvp = null, mvpScore = -1;
   const cards = (res.players || []).map(p => {
@@ -427,7 +431,7 @@ function onEnd(res) {
   }).join('');
   $('#r-stats').innerHTML = `<div class="r-msg">${msg}</div>
     <div class="r-score">$${res.score}<small> / ★ $${res.goal.join(' · $')}</small></div>
-    <div class="r-grid"><div>😊 Served<b>${res.srv}</b></div><div>😠 Lost<b>${res.lost}</b></div><div>🔥 Best combo<b>${res.combo || 0}</b></div><div>💵 Register<b>$${res.reg}</b></div></div>
+    <div class="r-grid"><div>😊 Served<b>${res.srv}</b></div><div>😠 Lost<b>${res.lost}</b></div><div>🔥 Best combo<b>${res.combo || 0}</b></div><div>💵 In the tills<b>$${res.reg}</b></div></div>
     <div class="r-team">${team}</div>`;
   const isHost = S.mode === 'host';
   const hasNext = res.stars >= 1 && res.lvl + 1 < LEVELS.length;
@@ -491,7 +495,14 @@ function updateMe(dt) {
   return p;
 }
 
-const PING_TEXT = { help: 'Help me here! 🙋', crates: 'Need crates! 📦', cash: 'Register is full! 💵', spill: 'Spill here! 💦', thief: 'Thief! Catch them! 🦹', ok: 'On it! 👍' };
+const PING_TEXT = { help: 'Help me here! 🙋', crates: 'Need crates! 📦', cash: 'Till is full! 💵', spill: 'Spill here! 💦', thief: 'Thief! Catch them! 🦹', ok: 'On it! 👍' };
+
+// true if this job is mine (or nobody has it, so anyone can do it)
+function myJob(r) {
+  const v = S.view; if (!v) return false;
+  const p = v.players.find(q => q.id === S.myId);
+  return !!p && (p.role === r || !v.players.some(q => q.role === r));
+}
 
 function handleEvents(evs) {
   for (const e of evs) {
@@ -502,14 +513,20 @@ function handleEvents(evs) {
       case 'cashup': audio.sfx.pick(); break;
       case 'lost': R.floatText('-$' + Math.abs(e.v), e.x, e.z, '#ff6b6b'); audio.sfx.lost(); toast('A customer stormed out! 😠'); break;
       case 'order': R.floatText('-$' + Math.abs(e.v), e.x, e.z, '#ff9f43'); audio.sfx.order(); break;
-      case 'deliver': R.floatText('+' + CFG.orderCrates + ' ' + ITEMS[e.item].emoji, e.x, e.z, '#7bed9f', 2.4); audio.sfx.deliver(); break;
+      case 'deliver': R.floatText('🚚 ' + ITEMS[e.item].emoji, e.x, e.z, '#ffd23f', 2.4); audio.sfx.deliver(); if (myJob('worker')) { toast('🚚 Delivery at the dock! Unpack it', 1600); buzz(40); } break;
+      case 'unpack': R.floatText('+' + CFG.orderCrates + ' ' + ITEMS[e.item].emoji, e.x, e.z, '#7bed9f', 2.4); audio.sfx.stock(); break;
+      case 'dusty': R.floatText('🕸️', e.x, e.z, '#d9d2c5', 1.6); if (myJob('cleaner')) toast('🕸️ A shelf got dusty! Wipe it', 1400); break;
+      case 'expired': audio.sfx.angry(); R.floatText('⚠️ ' + ITEMS[e.item].emoji, e.x, e.z, '#ffb142', 2.2); toast('⚠️ ' + ITEMS[e.item].name + ' expired! Mart Worker, clear the shelf', 1800, myJob('worker') ? 'alert' : undefined); break;
+      case 'fresh': audio.sfx.clean(); R.floatText('✅', e.x, e.z, '#fff', 1.4); break;
+      case 'dump': audio.sfx.drop(); R.floatText('🚮 ✨', e.x, e.z, '#fff', 1.6); break;
       case 'spill': audio.sfx.spill(); R.floatText('💦', e.x, e.z, '#74b9ff', 1.0); break;
       case 'clean': audio.sfx.clean(); R.floatText('✨', e.x, e.z, '#fff', 1.0); break;
       case 'angry': audio.sfx.angry(); break;
       case 'calm': audio.sfx.calm(); R.floatText('😌', e.x, e.z, '#fff', 2.2); break;
       case 'stock': audio.sfx.stock(); break;
       case 'pick': audio.sfx.pick(); break;
-      case 'drop': case 'bin': audio.sfx.drop(); break;
+      case 'drop': audio.sfx.drop(); break;
+      case 'bin': audio.sfx.drop(); if (e.full) toast('🗑️ The bin is full! Cleaner, bag it', 1600); break;
       case 'pass': audio.sfx.stock(); R.floatText('🤝', e.x, e.z, '#fff', 2.2); if (e.to === S.myId) { toast(e.from + ' passed you something! 🤝', 1400); buzz(50); } break;
       case 'door': audio.sfx.door(); if (e.vip) toast('👑 A VIP just walked in!', 1400); break;
       case 'theft': audio.sfx.angry(); toast('🦹 THIEF! Run into them to catch them!', 2200, 'alert'); buzz([80, 40, 80]); break;
@@ -572,7 +589,7 @@ function updateHud(p) {
   $('#h-score').textContent = '$' + score;
   document.querySelectorAll('#h-goal .star').forEach((s, i) => { s.style.left = (v.goal[i] / top * 100) + '%'; s.classList.toggle('on', score >= v.goal[i]); });
   const stock = ITEMS.map((it, i) => {
-    const inc = v.dl.filter(d => d.item === i).length;
+    const inc = v.dl.filter(d => d.item === i).length + (v.dock || []).filter(d => d === i).length;
     return `<span class="${v.storage[i] === 0 ? 'out' : ''}">${it.emoji}${v.storage[i]}${inc ? '<i>+' + inc * CFG.orderCrates + '</i>' : ''}</span>`;
   }).join('');
   if (stock !== S.stockHtml) { S.stockHtml = stock; $('#stock-row').innerHTML = '📦 ' + stock; }
@@ -607,7 +624,7 @@ function updateHints(p, dt) {
   show($('#order-panel'), nc);
   if (nc) {
     for (let i = 0; i < 4; i++) {
-      const inc = v.dl.filter(d => d.item === i).length * CFG.orderCrates;
+      const inc = (v.dl.filter(d => d.item === i).length + (v.dock || []).filter(d => d === i).length) * CFG.orderCrates;
       $('#ord-s' + i).textContent = `${v.storage[i]} left${inc ? ' +' + inc : ''} · $${CFG.orderCost}`;
     }
     $('#order-items').classList.toggle('poor', v.bank < CFG.orderCost);
@@ -657,9 +674,9 @@ $('#b-retry').onclick = () => { if (S.mode === 'host' && S.lastRes) hostStart(S.
 $('#b-levels').onclick = () => { if (S.mode === 'host') hostToLobby(); };
 $('#b-share').onclick = async () => {
   const url = location.origin + location.pathname + '?room=' + S.code;
-  const text = `Join my Mini Mart Mayhem shift! Room code: ${S.code}`;
+  const text = `Join my Tanah Merah Mart shift! Room code: ${S.code}`;
   try {
-    if (navigator.share) await navigator.share({ title: 'Mini Mart Mayhem', text, url });
+    if (navigator.share) await navigator.share({ title: 'Tanah Merah Mart', text, url });
     else { await navigator.clipboard.writeText(url); toast('Invite link copied!'); }
   } catch {}
 };

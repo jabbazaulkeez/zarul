@@ -1,6 +1,6 @@
-# 🏪 Mini Mart Mayhem
+# 🏪 Tanah Merah Mart
 
-A chaotic **3D online co-op game for 1–4 phones**. You and your friends run a mini mart together, one shift
+A chaotic **3D online co-op game for 1–4 phones**. You and your friends run Tanah Merah Mart together, one shift
 per level. It plays like Overcooked: everybody has a job, customers keep coming, and things get messy fast.
 
 ## 🎲 Random jobs
@@ -11,15 +11,32 @@ job from last time, so everyone learns all four):
 | Job | What only this job can do |
 |---|---|
 | 👔 **Manager** | Order crates at the 💻 computer (costs money). Put cash in the 🔒 safe. Calm angry 💢 customers. |
-| 🧾 **Cashier** | Hold **USE** at the register to scan the customer at the front of the line. |
-| 🧹 **Cleaner** | Mop 💦 spills (hold **USE** with the mop). Never slips — everyone else does! |
-| 📦 **Mart Worker** | Restock shelves (hold **USE** with a crate at the matching shelf). |
+| 🧾 **Cashier** | Hold **USE** at **Till 1** to scan the customer at the front of the line. |
+| 🧹 **Cleaner** | Mop 💦 spills (hold **USE** with the mop) and never slip. Wipe 🕸️ dusty shelves. Bag up the full 🗑️ bin. |
+| 📦 **Mart Worker** | Restock shelves (hold **USE** with a crate at the matching shelf). Unpack deliveries at the 🚚 dock. Clear ⚠️ expired fruit and bread. |
+
+### 🛒 Two checkouts
+
+The shop has **two tills**. Customers join the shorter line. **Till 1** belongs to the Cashier. The green
+**Express till** by the door can be used by **anyone**, but non-cashiers scan a bit slower, so free players can jump
+in when the lines get long. Each till has its own cash drawer that fills up and must be taken to the Manager.
+
+### 🧽 Extra chores
+
+- **Dusty shelves 🕸️:** shelves slowly gather dust. Dust lowers cleanliness (smaller tips) and annoys shoppers.
+  The Cleaner holds **USE** at the shelf to wipe it.
+- **Full bin 🗑️:** the bin holds 4 pieces of trash. When it's full, the Cleaner holds **USE** at the bin to tie up the
+  bag. Anyone can carry the bag to the 🚮 **dumpster** in the top-right corner.
+- **Deliveries 🚚:** ordered crates now arrive at the **dock** in the storage room. The Mart Worker holds **USE**
+  there to unpack them onto the storage piles.
+- **Expired food ⚠️:** fruit and bread sometimes go off. Customers won't buy from an expired shelf until the Mart Worker
+  holds **USE** at it to clear it. The old food becomes trash for the bin.
 
 ## 🤝 Teamwork
 
 - **Anyone can carry anything** (crates, cash bags, trash, the mop), but only the right job can finish the task.
   Face a teammate and tap **GRAB** to **pass** them what you're holding. For example, the cashier grabs the full
-  register's cash and passes it to the manager, or a free player ferries crates to the worker.
+  till's cash and passes it to the manager, or a free player ferries crates to the worker.
 - Tap 📣 to **call your team** ("Need crates!", "Register full!", "Spill here!", "Thief!"…). The message pops up on
   everyone's phone.
 - Each player's HUD shows **alerts for their job** ("Order 🍎", "Register full – bank the cash!", "2 spills to mop").
@@ -35,17 +52,17 @@ Island Store, Crowded Corner), the time of day and weather (sunny, sunset, rain,
 | Day | Name | What's new |
 |---|---|---|
 | 1 | Opening Day | Easy start, no spills |
-| 2 | Busy Morning | More customers, first spills |
-| 3 | Long Aisles | New layout with promo stands, first rush hour |
+| 2 | Busy Morning | More customers, first spills and dusty shelves |
+| 3 | Long Aisles | New layout with promo stands, first rush hour, first expired food |
 | 4 | VIP Visit | 👑 VIPs pay double but hate waiting |
 | 5 | Rainy Day | Wet floors by the door, island layout |
-| 6 | Tiny Till | Register holds only $30 |
+| 6 | Tiny Till | Each till holds only $30 |
 | 7 | Shoplifters! | 🦹 Thieves grab stock and run. Bump into them! |
 | 8 | Night Shift | Crowded layout at night |
 | 9 | Supply Crisis | Almost empty storage, slow trucks |
 | 10 | Weekend Madness | Huge shopping lists, three rush hours |
 | 11 | Storm Sale | Rain, thieves, VIPs and a small till |
-| 12 | Mayhem Finale | Everything at once |
+| 12 | Grand Finale | Everything at once |
 
 ## 🎮 Controls (made for phones)
 

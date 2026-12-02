@@ -80,4 +80,4 @@ wss.on('connection', ws => {
   });
 });
 
-server.listen(PORT, () => console.log(`Mini Mart Mayhem running on http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Tanah Merah Mart running on http://localhost:${PORT}`));
